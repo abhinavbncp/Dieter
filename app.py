@@ -1,8 +1,9 @@
 import streamlit as st
 import pandas as pd
+import urllib.parse
 
 st.set_page_config(
-    page_title="Dieter | Step-by-Step Desi Diet & Weekly Planner",
+    page_title="Dieter | Desi Protein & Weekly Diet Planner",
     page_icon="🥗",
     layout="centered",
 )
@@ -14,6 +15,8 @@ if "step" not in st.session_state:
     st.session_state.step = 1
 
 # Step 1 defaults
+st.session_state.setdefault("trainee_name", "")
+st.session_state.setdefault("coach_name", "")
 st.session_state.setdefault("weight_kg", 75.0)
 st.session_state.setdefault("height_cm", 175)
 st.session_state.setdefault("age", 22)
@@ -26,7 +29,7 @@ st.session_state.setdefault("diet_type", "Vegetarian")
 st.session_state.setdefault("daily_budget", 180)
 st.session_state.setdefault("excluded_items", [])
 
-# Step 3 defaults (weekly schedule dictionary: day -> {food_item: servings})
+# Step 3 defaults
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 st.session_state.setdefault("weekly_plan", {day: {} for day in DAYS})
 
@@ -34,17 +37,17 @@ st.session_state.setdefault("weekly_plan", {day: {} for day in DAYS})
 # INDIAN FOOD DATABASE (ICMR-NIN ALIGNED REFERENCE)
 # ---------------------------------------------------------
 FOOD_DB = [
-    {"Food Item": "Soya Chunks (50g dry)", "Diet": "Vegetarian", "Protein (g)": 26.0, "Calories": 172, "Cost (₹)": 12, "Prep Tip": "Boil 5 mins, squeeze water, sauté with masalas."},
-    {"Food Item": "Moong / Toor Dal (100g raw)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 345, "Cost (₹)": 18, "Prep Tip": "Pressure cook 2–3 whistles; pair with roti or rice."},
-    {"Food Item": "Roasted Chana (50g)", "Diet": "Vegetarian", "Protein (g)": 10.5, "Calories": 180, "Cost (₹)": 10, "Prep Tip": "Zero-cooking hostel/college snack; high fiber."},
-    {"Food Item": "Skimmed Milk (500ml)", "Diet": "Vegetarian", "Protein (g)": 17.5, "Calories": 175, "Cost (₹)": 32, "Prep Tip": "Use for overnight oats, cold coffee, or bedtime drink."},
-    {"Food Item": "Low-Fat Curd / Dahi (200g)", "Diet": "Vegetarian", "Protein (g)": 8.0, "Calories": 120, "Cost (₹)": 18, "Prep Tip": "Ready to eat with lunch; supports digestion."},
-    {"Food Item": "Tofu / Soya Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 15.0, "Calories": 145, "Cost (₹)": 35, "Prep Tip": "Pan-sear in 1 tsp oil with salt, pepper, turmeric."},
-    {"Food Item": "Low-Fat Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 18.0, "Calories": 265, "Cost (₹)": 42, "Prep Tip": "Great as bhurji or grilled cubes."},
-    {"Food Item": "Whey Concentrate (1 scoop 30g)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 120, "Cost (₹)": 65, "Prep Tip": "Fastest post-workout option; mix in water."},
-    {"Food Item": "Whole Eggs (3 large)", "Diet": "Eggetarian", "Protein (g)": 18.9, "Calories": 215, "Cost (₹)": 21, "Prep Tip": "Boiled or bhurji; yolks add micronutrients."},
-    {"Food Item": "Egg Whites (5 whites)", "Diet": "Eggetarian", "Protein (g)": 18.0, "Calories": 85, "Cost (₹)": 35, "Prep Tip": "Pure lean protein for fat-loss phases."},
-    {"Food Item": "Chicken Breast (150g raw)", "Diet": "Non-Vegetarian", "Protein (g)": 33.0, "Calories": 180, "Cost (₹)": 55, "Prep Tip": "Marinate with curd + spices; pan-grill or air-fry."},
+    {"Food Item": "Soya Chunks (50g dry)", "Diet": "Vegetarian", "Protein (g)": 26.0, "Calories": 172, "Cost (₹)": 12, "Best Timing": "Lunch / Dinner"},
+    {"Food Item": "Moong / Toor Dal (100g raw)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 345, "Cost (₹)": 18, "Best Timing": "Lunch / Dinner"},
+    {"Food Item": "Roasted Chana (50g)", "Diet": "Vegetarian", "Protein (g)": 10.5, "Calories": 180, "Cost (₹)": 10, "Best Timing": "Evening Snack"},
+    {"Food Item": "Skimmed Milk (500ml)", "Diet": "Vegetarian", "Protein (g)": 17.5, "Calories": 175, "Cost (₹)": 32, "Best Timing": "Breakfast / Bedtime"},
+    {"Food Item": "Low-Fat Curd / Dahi (200g)", "Diet": "Vegetarian", "Protein (g)": 8.0, "Calories": 120, "Cost (₹)": 18, "Best Timing": "Lunch"},
+    {"Food Item": "Tofu / Soya Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 15.0, "Calories": 145, "Cost (₹)": 35, "Best Timing": "Lunch / Dinner"},
+    {"Food Item": "Low-Fat Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 18.0, "Calories": 265, "Cost (₹)": 42, "Best Timing": "Lunch / Dinner"},
+    {"Food Item": "Whey Concentrate (1 scoop 30g)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 120, "Cost (₹)": 65, "Best Timing": "Post-Workout"},
+    {"Food Item": "Whole Eggs (3 large)", "Diet": "Eggetarian", "Protein (g)": 18.9, "Calories": 215, "Cost (₹)": 21, "Best Timing": "Breakfast / Post-Workout"},
+    {"Food Item": "Egg Whites (5 whites)", "Diet": "Eggetarian", "Protein (g)": 18.0, "Calories": 85, "Cost (₹)": 35, "Best Timing": "Post-Workout / Dinner"},
+    {"Food Item": "Chicken Breast (150g raw)", "Diet": "Non-Vegetarian", "Protein (g)": 33.0, "Calories": 180, "Cost (₹)": 55, "Best Timing": "Lunch / Dinner"},
 ]
 
 
@@ -54,7 +57,6 @@ def calculate_targets():
     a = st.session_state.age
     g = st.session_state.gender
 
-    # Mifflin-St Jeor BMR
     bmr = (10 * w) + (6.25 * h) - (5 * a) + (5 if g == "Male" else -161)
 
     act_mult = {
@@ -121,20 +123,34 @@ def auto_fill_day(df, target_protein, target_calories, daily_budget):
 # ---------------------------------------------------------
 st.title("🥗 Dieter")
 step_labels = [
-    "1. Body & Goals",
-    "2. Diet & Budget",
+    "1. Profile & Body Metrics",
+    "2. Diet & Daily Budget",
     "3. Weekly Food Chart",
-    "4. Final Results",
+    "4. Final Results & Share",
 ]
 st.progress(st.session_state.step / 4)
 st.caption(f"**Step {st.session_state.step} of 4:** {step_labels[st.session_state.step - 1]}")
 st.divider()
 
 # =========================================================
-# PAGE 1: BODY METRICS & FITNESS GOAL
+# PAGE 1: PROFILE, BODY METRICS & GOAL
 # =========================================================
 if st.session_state.step == 1:
-    st.subheader("Step 1: Enter Your Body Metrics & Goal")
+    st.subheader("Step 1: Trainee Profile & Body Metrics")
+
+    n1, n2 = st.columns(2)
+    with n1:
+        st.session_state.trainee_name = st.text_input(
+            "Trainee Name (Optional)",
+            value=st.session_state.trainee_name,
+            placeholder="e.g., Rahul",
+        )
+    with n2:
+        st.session_state.coach_name = st.text_input(
+            "Prepared By / Coach Name (Optional)",
+            value=st.session_state.coach_name,
+            placeholder="e.g., Coach Amit (leave blank if self)",
+        )
 
     c1, c2 = st.columns(2)
     with c1:
@@ -177,7 +193,7 @@ if st.session_state.step == 1:
 # PAGE 2: DIET PREFERENCE & BUDGET
 # =========================================================
 elif st.session_state.step == 2:
-    st.subheader("Step 2: Choose Your Diet Preference & Daily Budget")
+    st.subheader("Step 2: Diet Preference & Daily Budget")
 
     diet_opts = ["Vegetarian", "Eggetarian", "Non-Vegetarian"]
     st.session_state.diet_type = st.radio(
@@ -193,7 +209,6 @@ elif st.session_state.step == 2:
         help="Budget allocated specifically for protein-rich foods each day."
     )
 
-    # Show available foods for exclusion filter
     temp_df = pd.DataFrame(FOOD_DB)
     if st.session_state.diet_type == "Vegetarian":
         temp_df = temp_df[temp_df["Diet"] == "Vegetarian"]
@@ -202,7 +217,7 @@ elif st.session_state.step == 2:
 
     valid_exclusions = [x for x in st.session_state.excluded_items if x in temp_df["Food Item"].tolist()]
     st.session_state.excluded_items = st.multiselect(
-        "Optional: Exclude any foods you dislike or can't prep",
+        "Optional: Exclude foods the trainee dislikes or cannot prep",
         options=temp_df["Food Item"].tolist(),
         default=valid_exclusions,
     )
@@ -214,7 +229,6 @@ elif st.session_state.step == 2:
             st.rerun()
     with col_next:
         if st.button("Next: Build Weekly Chart ➡️", type="primary", use_container_width=True):
-            # Auto-populate an initial smart plan if weekly_plan is empty
             df_filtered = get_filtered_foods()
             target_cal, target_prot = calculate_targets()
             if all(len(v) == 0 for v in st.session_state.weekly_plan.values()):
@@ -233,19 +247,18 @@ elif st.session_state.step == 3:
     target_cal, target_prot = calculate_targets()
 
     if df_foods.empty:
-        st.warning("You excluded all matching foods! Go back to Step 2 and keep at least 2 foods.")
+        st.warning("All matching foods were excluded! Go back to Step 2 and keep at least 2 foods.")
         if st.button("⬅️ Back to Step 2"):
             st.session_state.step = 2
             st.rerun()
     else:
-        with st.expander("💰 View Available Foods & Cost Per 10g Protein", expanded=False):
+        with st.expander("💰 View Available Foods, Timing & Cost Per 10g Protein", expanded=False):
             st.dataframe(
-                df_foods[["Food Item", "Protein (g)", "Calories", "Cost (₹)", "₹ / 10g Protein"]],
+                df_foods[["Food Item", "Best Timing", "Protein (g)", "Calories", "Cost (₹)", "₹ / 10g Protein"]],
                 use_container_width=True,
                 hide_index=True,
             )
 
-        # Quick helper buttons
         b1, b2 = st.columns(2)
         with b1:
             if st.button("⚡ Auto-Fill Best Budget Basket (All 7 Days)", use_container_width=True):
@@ -257,7 +270,7 @@ elif st.session_state.step == 3:
                 st.session_state.weekly_plan = {day: {} for day in DAYS}
                 st.rerun()
 
-        st.markdown("Customize servings per day below (or copy Monday's menu to the whole week):")
+        st.markdown("Customize servings per day below (or copy one day across the full week):")
         selected_day = st.selectbox("Select Day to Customize", DAYS)
 
         current_day_map = st.session_state.weekly_plan.get(selected_day, {})
@@ -265,7 +278,7 @@ elif st.session_state.step == 3:
 
         for _, row in df_foods.iterrows():
             fname = row["Food Item"]
-            label = f"{fname} — {row['Protein (g)']}g P | {row['Calories']} kcal | ₹{row['Cost (₹)']}"
+            label = f"{fname} ({row['Best Timing']}) — {row['Protein (g)']}g P | {row['Calories']} kcal | ₹{row['Cost (₹)']}"
             qty = st.number_input(
                 label,
                 min_value=0,
@@ -283,7 +296,6 @@ elif st.session_state.step == 3:
             st.session_state.weekly_plan = {day: updated_day_map.copy() for day in DAYS}
             st.success(f"Copied {selected_day}'s menu to Monday–Sunday!")
 
-        # Live preview of selected day's totals
         food_lookup = df_foods.set_index("Food Item").to_dict("index")
         day_p = sum(food_lookup[f]["Protein (g)"] * q for f, q in updated_day_map.items() if f in food_lookup)
         day_c = sum(food_lookup[f]["Calories"] * q for f, q in updated_day_map.items() if f in food_lookup)
@@ -308,7 +320,13 @@ elif st.session_state.step == 3:
 # PAGE 4: FINAL RESULTS & WEEKLY EXPORT
 # =========================================================
 elif st.session_state.step == 4:
-    st.subheader("Step 4: Your Final Weekly Diet & Budget Summary")
+    trainee = st.session_state.trainee_name.strip()
+    coach = st.session_state.coach_name.strip()
+
+    header_title = f"Step 4: Weekly Diet Chart for {trainee}" if trainee else "Step 4: Final Weekly Diet & Budget Summary"
+    st.subheader(header_title)
+    if coach:
+        st.caption(f"Prepared by **{coach}** • Goal: **{st.session_state.goal}** • Diet: **{st.session_state.diet_type}**")
 
     df_foods = get_filtered_foods()
     food_lookup = df_foods.set_index("Food Item").to_dict("index")
@@ -342,7 +360,7 @@ elif st.session_state.step == 4:
             "Day": day,
             "Selected Protein Foods": ", ".join(items_str) if items_str else "No items selected",
             "Protein (g)": round(d_p, 1),
-            "Protein Calories": int(d_c),
+            "Protein kcal": int(d_c),
             "Remaining Staple kcal": max(0, target_cal - int(d_c)),
             "Daily Cost (₹)": int(d_cost),
         })
@@ -362,28 +380,39 @@ elif st.session_state.step == 4:
     st.dataframe(results_df, use_container_width=True, hide_index=True)
 
     st.success(
-        "💡 **How to complete your daily meals:** Fill your **Remaining Staple kcal** each day with regular home or mess foods like roti, rice, sabzi, dal tadka, fruits, and cooking oil."
+        "💡 **Daily Meal Completion:** Fill the **Remaining Staple kcal** each day with regular home or mess foods (rotis, rice, sabzi, dal, fruits, and cooking oil)."
     )
 
-    # Copyable WhatsApp / Notes summary
+    # Build WhatsApp summary text
+    title_line = f"🥗 *Weekly Diet Chart{f' for {trainee}' if trainee else ''}*"
+    by_line = f"_Prepared by {coach}_ | " if coach else ""
     whatsapp_lines = [
-        f"🥗 Dieter Weekly Plan ({st.session_state.goal} | {st.session_state.diet_type})",
-        f"Daily Target: {target_prot}g Protein | {target_cal} kcal | Weekly Spend: ₹{total_week_cost}",
+        title_line,
+        f"{by_line}Goal: *{st.session_state.goal}* ({st.session_state.diet_type})",
+        f"Daily Target: *{target_prot}g Protein* | *{target_cal} kcal* | Weekly Spend: *₹{total_week_cost}*",
         "---",
     ]
     for r in weekly_rows:
         whatsapp_lines.append(
-            f"• {r['Day'][:3]}: {r['Selected Protein Foods']} ({r['Protein (g)']}g P | ₹{r['Daily Cost (₹)']})"
+            f"• *{r['Day'][:3]}:* {r['Selected Protein Foods']} ({r['Protein (g)']}g P | ₹{r['Daily Cost (₹)']})"
         )
+    whatsapp_lines.append(f"\n_Note: Complete remaining ~{max(0, target_cal - avg_c)} kcal/day with regular roti, rice, sabzi & fruits._")
 
-    with st.expander("📋 Copy Weekly Plan for WhatsApp / Notes"):
-        st.code("\n".join(whatsapp_lines), language="text")
+    whatsapp_text = "\n".join(whatsapp_lines)
+    wa_encoded = urllib.parse.quote(whatsapp_text)
+    wa_url = f"https://wa.me/?text={wa_encoded}"
 
+    st.link_button("📲 Send Chart Directly via WhatsApp", wa_url, type="primary", use_container_width=True)
+
+    with st.expander("📋 View / Copy Formatted Text"):
+        st.code(whatsapp_text, language="text")
+
+    file_prefix = trainee.lower().replace(" ", "_") if trainee else "dieter"
     csv_export = results_df.to_csv(index=False).encode("utf-8")
     st.download_button(
         label="⬇️ Download 7-Day Weekly Chart (CSV)",
         data=csv_export,
-        file_name="dieter_weekly_chart.csv",
+        file_name=f"{file_prefix}_weekly_diet_chart.csv",
         mime="text/csv",
         use_container_width=True,
     )
@@ -394,7 +423,7 @@ elif st.session_state.step == 4:
             st.session_state.step = 3
             st.rerun()
     with col_restart:
-        if st.button("🔄 Start Over (Step 1)", use_container_width=True):
+        if st.button("🔄 New Trainee / Start Over", use_container_width=True):
             st.session_state.step = 1
             st.rerun()
 
