@@ -177,3 +177,226 @@ if st.session_state.step == 1:
 # PAGE 2: DIET PREFERENCE & BUDGET
 # =========================================================
 elif st.session_state.step == 2:
+    st.subheader("Step 2: Choose Your Diet Preference & Daily Budget")
+
+    diet_opts = ["Vegetarian", "Eggetarian", "Non-Vegetarian"]
+    st.session_state.diet_type = st.radio(
+        "Dietary Preference", diet_opts,
+        index=diet_opts.index(st.session_state.diet_type),
+        horizontal=True,
+    )
+
+    st.session_state.daily_budget = st.slider(
+        "Daily Protein Food Budget (₹ per day)",
+        min_value=60, max_value=500,
+        value=st.session_state.daily_budget, step=10,
+        help="Budget allocated specifically for protein-rich foods each day."
+    )
+
+    # Show available foods for exclusion filter
+    temp_df = pd.DataFrame(FOOD_DB)
+    if st.session_state.diet_type == "Vegetarian":
+        temp_df = temp_df[temp_df["Diet"] == "Vegetarian"]
+    elif st.session_state.diet_type == "Eggetarian":
+        temp_df = temp_df[temp_df["Diet"].isin(["Vegetarian", "Eggetarian"])]
+
+    valid_exclusions = [x for x in st.session_state.excluded_items if x in temp_df["Food Item"].tolist()]
+    st.session_state.excluded_items = st.multiselect(
+        "Optional: Exclude any foods you dislike or can't prep",
+        options=temp_df["Food Item"].tolist(),
+        default=valid_exclusions,
+    )
+
+    col_back, col_next = st.columns(2)
+    with col_back:
+        if st.button("⬅️ Back", use_container_width=True):
+            st.session_state.step = 1
+            st.rerun()
+    with col_next:
+        if st.button("Next: Build Weekly Chart ➡️", type="primary", use_container_width=True):
+            # Auto-populate an initial smart plan if weekly_plan is empty
+            df_filtered = get_filtered_foods()
+            target_cal, target_prot = calculate_targets()
+            if all(len(v) == 0 for v in st.session_state.weekly_plan.values()):
+                smart_day = auto_fill_day(df_filtered, target_prot, target_cal, st.session_state.daily_budget)
+                st.session_state.weekly_plan = {day: smart_day.copy() for day in DAYS}
+            st.session_state.step = 3
+            st.rerun()
+
+# =========================================================
+# PAGE 3: FOOD PRICES & CUSTOM WEEKLY CHART BUILDER
+# =========================================================
+elif st.session_state.step == 3:
+    st.subheader("Step 3: Food Prices & Custom Weekly Chart")
+
+    df_foods = get_filtered_foods()
+    target_cal, target_prot = calculate_targets()
+
+    if df_foods.empty:
+        st.warning("You excluded all matching foods! Go back to Step 2 and keep at least 2 foods.")
+        if st.button("⬅️ Back to Step 2"):
+            st.session_state.step = 2
+            st.rerun()
+    else:
+        with st.expander("💰 View Available Foods & Cost Per 10g Protein", expanded=False):
+            st.dataframe(
+                df_foods[["Food Item", "Protein (g)", "Calories", "Cost (₹)", "₹ / 10g Protein"]],
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        # Quick helper buttons
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button("⚡ Auto-Fill Best Budget Basket (All 7 Days)", use_container_width=True):
+                smart_day = auto_fill_day(df_foods, target_prot, target_cal, st.session_state.daily_budget)
+                st.session_state.weekly_plan = {day: smart_day.copy() for day in DAYS}
+                st.rerun()
+        with b2:
+            if st.button("🗑️ Clear All Days", use_container_width=True):
+                st.session_state.weekly_plan = {day: {} for day in DAYS}
+                st.rerun()
+
+        st.markdown("Customize servings per day below (or copy Monday's menu to the whole week):")
+        selected_day = st.selectbox("Select Day to Customize", DAYS)
+
+        current_day_map = st.session_state.weekly_plan.get(selected_day, {})
+        updated_day_map = {}
+
+        for _, row in df_foods.iterrows():
+            fname = row["Food Item"]
+            label = f"{fname} — {row['Protein (g)']}g P | {row['Calories']} kcal | ₹{row['Cost (₹)']}"
+            qty = st.number_input(
+                label,
+                min_value=0,
+                max_value=4,
+                value=int(current_day_map.get(fname, 0)),
+                step=1,
+                key=f"{selected_day}_{fname}",
+            )
+            if qty > 0:
+                updated_day_map[fname] = qty
+
+        st.session_state.weekly_plan[selected_day] = updated_day_map
+
+        if st.button(f"📋 Copy {selected_day}'s Selection to All 7 Days", use_container_width=True):
+            st.session_state.weekly_plan = {day: updated_day_map.copy() for day in DAYS}
+            st.success(f"Copied {selected_day}'s menu to Monday–Sunday!")
+
+        # Live preview of selected day's totals
+        food_lookup = df_foods.set_index("Food Item").to_dict("index")
+        day_p = sum(food_lookup[f]["Protein (g)"] * q for f, q in updated_day_map.items() if f in food_lookup)
+        day_c = sum(food_lookup[f]["Calories"] * q for f, q in updated_day_map.items() if f in food_lookup)
+        day_cost = sum(food_lookup[f]["Cost (₹)"] * q for f, q in updated_day_map.items() if f in food_lookup)
+
+        st.info(
+            f"**{selected_day} Totals:** {round(day_p, 1)}g / {target_prot}g Protein | "
+            f"{day_c} / {target_cal} kcal | **Cost:** ₹{day_cost} / ₹{st.session_state.daily_budget}"
+        )
+
+        col_back, col_next = st.columns(2)
+        with col_back:
+            if st.button("⬅️ Back", use_container_width=True):
+                st.session_state.step = 2
+                st.rerun()
+        with col_next:
+            if st.button("See Final Results ➡️", type="primary", use_container_width=True):
+                st.session_state.step = 4
+                st.rerun()
+
+# =========================================================
+# PAGE 4: FINAL RESULTS & WEEKLY EXPORT
+# =========================================================
+elif st.session_state.step == 4:
+    st.subheader("Step 4: Your Final Weekly Diet & Budget Summary")
+
+    df_foods = get_filtered_foods()
+    food_lookup = df_foods.set_index("Food Item").to_dict("index")
+    target_cal, target_prot = calculate_targets()
+
+    weekly_rows = []
+    total_week_cost = 0
+    total_week_protein = 0.0
+    total_week_cal = 0
+
+    for day in DAYS:
+        day_map = st.session_state.weekly_plan.get(day, {})
+        items_str = []
+        d_p = 0.0
+        d_c = 0
+        d_cost = 0
+
+        for fname, qty in day_map.items():
+            if fname in food_lookup and qty > 0:
+                info = food_lookup[fname]
+                items_str.append(f"{fname} x{qty}")
+                d_p += info["Protein (g)"] * qty
+                d_c += info["Calories"] * qty
+                d_cost += info["Cost (₹)"] * qty
+
+        total_week_cost += d_cost
+        total_week_protein += d_p
+        total_week_cal += d_c
+
+        weekly_rows.append({
+            "Day": day,
+            "Selected Protein Foods": ", ".join(items_str) if items_str else "No items selected",
+            "Protein (g)": round(d_p, 1),
+            "Protein Calories": int(d_c),
+            "Remaining Staple kcal": max(0, target_cal - int(d_c)),
+            "Daily Cost (₹)": int(d_cost),
+        })
+
+    results_df = pd.DataFrame(weekly_rows)
+
+    avg_p = round(total_week_protein / 7, 1)
+    avg_c = int(total_week_cal / 7)
+    avg_cost = int(total_week_cost / 7)
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Avg Daily Protein", f"{avg_p} g", f"Target: {target_prot}g")
+    m2.metric("Avg Protein kcal", f"{avg_c} kcal", f"Cap: {target_cal} kcal")
+    m3.metric("Avg Daily Spend", f"₹{avg_cost}", f"Budget: ₹{st.session_state.daily_budget}")
+    m4.metric("Total Weekly Spend", f"₹{total_week_cost}")
+
+    st.dataframe(results_df, use_container_width=True, hide_index=True)
+
+    st.success(
+        "💡 **How to complete your daily meals:** Fill your **Remaining Staple kcal** each day with regular home or mess foods like roti, rice, sabzi, dal tadka, fruits, and cooking oil."
+    )
+
+    # Copyable WhatsApp / Notes summary
+    whatsapp_lines = [
+        f"🥗 Dieter Weekly Plan ({st.session_state.goal} | {st.session_state.diet_type})",
+        f"Daily Target: {target_prot}g Protein | {target_cal} kcal | Weekly Spend: ₹{total_week_cost}",
+        "---",
+    ]
+    for r in weekly_rows:
+        whatsapp_lines.append(
+            f"• {r['Day'][:3]}: {r['Selected Protein Foods']} ({r['Protein (g)']}g P | ₹{r['Daily Cost (₹)']})"
+        )
+
+    with st.expander("📋 Copy Weekly Plan for WhatsApp / Notes"):
+        st.code("\n".join(whatsapp_lines), language="text")
+
+    csv_export = results_df.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        label="⬇️ Download 7-Day Weekly Chart (CSV)",
+        data=csv_export,
+        file_name="dieter_weekly_chart.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+
+    col_back, col_restart = st.columns(2)
+    with col_back:
+        if st.button("⬅️ Edit Weekly Chart", use_container_width=True):
+            st.session_state.step = 3
+            st.rerun()
+    with col_restart:
+        if st.button("🔄 Start Over (Step 1)", use_container_width=True):
+            st.session_state.step = 1
+            st.rerun()
+
+st.divider()
+st.caption("⚠️ Educational & general fitness estimation tool only. Nutritional figures are approximate reference values (ICMR-NIN aligned) and retail prices vary by city. Not medical or clinical dietary advice.")
