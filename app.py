@@ -1,59 +1,93 @@
 import streamlit as st
 import pandas as pd
 
-st.set_page_config(page_title="Dieter | Desi Protein & Diet Optimizer", page_icon="🥗", layout="centered")
-
-st.title("🥗 Dieter: Indian Budget Protein & Diet Chart")
-st.caption("Find the cheapest Indian food combinations to hit your daily protein & calorie goals.")
+st.set_page_config(
+    page_title="Dieter | Desi Protein & Diet Optimizer",
+    page_icon="🥗",
+    layout="centered",
+)
 
 # ---------------------------------------------------------
-# 1. USER INPUTS (STATELESS)
+# HEADER
 # ---------------------------------------------------------
-st.subheader("1. Enter Your Daily Targets")
+st.title("🥗 Dieter")
+st.markdown("**Indian Budget Protein & Diet Planner** — Hit your daily protein goal using affordable Indian staples without guesswork.")
 
-col1, col2 = st.columns(2)
-with col1:
-    weight_kg = st.number_input("Current Body Weight (kg)", min_value=40.0, max_value=180.0, value=75.0, step=0.5)
-    goal = st.selectbox("Primary Goal", ["Fat Loss", "Maintain Weight", "Lean Muscle Gain"])
-with col2:
-    diet_type = st.selectbox("Dietary Preference", ["Vegetarian", "Eggetarian", "Non-Vegetarian"])
-    daily_budget = st.slider("Daily Protein Food Budget (₹)", min_value=60, max_value=500, value=180, step=10)
+# ---------------------------------------------------------
+# 1. USER PROFILE & TARGETS
+# ---------------------------------------------------------
+with st.container(border=True):
+    st.subheader("Step 1: Your Body & Budget")
 
-# Evidence-based general daily estimates
-if goal == "Fat Loss":
-    target_calories = int(weight_kg * 22)
-    target_protein = int(weight_kg * 1.7)
+    c1, c2 = st.columns(2)
+    with c1:
+        weight_kg = st.number_input(
+            "Current Weight (kg)",
+            min_value=40.0,
+            max_value=180.0,
+            value=75.0,
+            step=0.5,
+            help="Enter your current morning bodyweight.",
+        )
+        goal = st.selectbox(
+            "Primary Goal",
+            ["Fat Loss (Cut)", "Maintain Weight", "Lean Muscle Gain (Bulk)"],
+        )
+        activity = st.selectbox(
+            "Weekly Gym / Activity Level",
+            [
+                "3–4 Days/Week (Moderate)",
+                "5–6 Days/Week (High)",
+                "1–2 Days/Week (Light)",
+            ],
+        )
+
+    with c2:
+        diet_type = st.selectbox(
+            "Dietary Preference",
+            ["Vegetarian", "Eggetarian", "Non-Vegetarian"],
+        )
+        daily_budget = st.slider(
+            "Daily Protein Food Budget (₹)",
+            min_value=60,
+            max_value=500,
+            value=180,
+            step=10,
+            help="How much you want to spend per day on primary protein foods.",
+        )
+
+# Calorie & Protein Calculations (General Lifter Estimates)
+activity_factor = {
+    "1–2 Days/Week (Light)": 1.0,
+    "3–4 Days/Week (Moderate)": 1.08,
+    "5–6 Days/Week (High)": 1.15,
+}[activity]
+
+if goal == "Fat Loss (Cut)":
+    target_calories = int(weight_kg * 21 * activity_factor)
+    target_protein = int(weight_kg * 1.75)
 elif goal == "Maintain Weight":
-    target_calories = int(weight_kg * 28)
+    target_calories = int(weight_kg * 26 * activity_factor)
     target_protein = int(weight_kg * 1.6)
 else:
-    target_calories = int(weight_kg * 32)
+    target_calories = int(weight_kg * 30 * activity_factor)
     target_protein = int(weight_kg * 1.8)
-
-m1, m2, m3 = st.columns(3)
-m1.metric("Est. Daily Calories", f"{target_calories} kcal")
-m2.metric("Daily Protein Target", f"{target_protein} g")
-m3.metric("Budget / 10g Protein", f"₹{round((daily_budget / target_protein) * 10, 1)}")
-
-st.divider()
 
 # ---------------------------------------------------------
 # 2. INDIAN FOOD DATABASE (ICMR-NIN ALIGNED REFERENCE)
 # ---------------------------------------------------------
-st.subheader("2. Indian Protein Staples Ranked by Cost Efficiency")
-
 foods = [
-    {"Food Item (Raw/Dry Weight)": "Soya Chunks (50g)", "Diet": "Vegetarian", "Protein (g)": 26.0, "Calories": 172, "Approx Cost (₹)": 12, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Moong / Toor Dal (100g raw)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 345, "Approx Cost (₹)": 18, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Roasted Chana (50g)", "Diet": "Vegetarian", "Protein (g)": 10.5, "Calories": 180, "Approx Cost (₹)": 10, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Skimmed Milk (500ml)", "Diet": "Vegetarian", "Protein (g)": 17.5, "Calories": 175, "Approx Cost (₹)": 32, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Low-Fat Curd / Dahi (200g)", "Diet": "Vegetarian", "Protein (g)": 8.0, "Calories": 120, "Approx Cost (₹)": 18, "Max Daily Servings": 2},
-    {"Food Item (Raw/Dry Weight)": "Tofu / Soya Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 15.0, "Calories": 145, "Approx Cost (₹)": 35, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Low-Fat Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 18.0, "Calories": 265, "Approx Cost (₹)": 42, "Max Daily Servings": 1},
-    {"Food Item (Raw/Dry Weight)": "Whey Concentrate (1 scoop 30g)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 120, "Approx Cost (₹)": 65, "Max Daily Servings": 2},
-    {"Food Item (Raw/Dry Weight)": "Whole Eggs (3 large)", "Diet": "Eggetarian", "Protein (g)": 18.9, "Calories": 215, "Approx Cost (₹)": 21, "Max Daily Servings": 2},
-    {"Food Item (Raw/Dry Weight)": "Egg Whites (5 whites)", "Diet": "Eggetarian", "Protein (g)": 18.0, "Calories": 85, "Approx Cost (₹)": 35, "Max Daily Servings": 2},
-    {"Food Item (Raw/Dry Weight)": "Chicken Breast (150g raw)", "Diet": "Non-Vegetarian", "Protein (g)": 33.0, "Calories": 180, "Approx Cost (₹)": 55, "Max Daily Servings": 2},
+    {"Food Item": "Soya Chunks (50g dry)", "Diet": "Vegetarian", "Protein (g)": 26.0, "Calories": 172, "Approx Cost (₹)": 12, "Max Servings": 1, "Prep Tip": "Boil 5 mins, squeeze water out, sauté with basic masalas."},
+    {"Food Item": "Moong / Toor Dal (100g raw)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 345, "Approx Cost (₹)": 18, "Max Servings": 1, "Prep Tip": "Pressure cook 2–3 whistles; pairs easily with roti or rice."},
+    {"Food Item": "Roasted Chana (50g)", "Diet": "Vegetarian", "Protein (g)": 10.5, "Calories": 180, "Approx Cost (₹)": 10, "Max Servings": 1, "Prep Tip": "Zero-cooking hostel/college snack; high fiber."},
+    {"Food Item": "Skimmed Milk (500ml)", "Diet": "Vegetarian", "Protein (g)": 17.5, "Calories": 175, "Approx Cost (₹)": 32, "Max Servings": 1, "Prep Tip": "Use for overnight oats, cold coffee, or bedtime drink."},
+    {"Food Item": "Low-Fat Curd / Dahi (200g)", "Diet": "Vegetarian", "Protein (g)": 8.0, "Calories": 120, "Approx Cost (₹)": 18, "Max Servings": 2, "Prep Tip": "Ready to eat with lunch; supports digestion."},
+    {"Food Item": "Tofu / Soya Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 15.0, "Calories": 145, "Approx Cost (₹)": 35, "Max Servings": 1, "Prep Tip": "Pan-sear in 1 tsp oil with salt, pepper, and turmeric."},
+    {"Food Item": "Low-Fat Paneer (100g)", "Diet": "Vegetarian", "Protein (g)": 18.0, "Calories": 265, "Approx Cost (₹)": 42, "Max Servings": 1, "Prep Tip": "Great as bhurji or grilled cubes; watch extra cooking oil."},
+    {"Food Item": "Whey Concentrate (1 scoop 30g)", "Diet": "Vegetarian", "Protein (g)": 24.0, "Calories": 120, "Approx Cost (₹)": 65, "Max Servings": 2, "Prep Tip": "Fastest post-workout option; mix in water to save calories."},
+    {"Food Item": "Whole Eggs (3 large)", "Diet": "Eggetarian", "Protein (g)": 18.9, "Calories": 215, "Approx Cost (₹)": 21, "Max Servings": 2, "Prep Tip": "Boiled or bhurji; yolks add healthy fats and micronutrients."},
+    {"Food Item": "Egg Whites (5 whites)", "Diet": "Eggetarian", "Protein (g)": 18.0, "Calories": 85, "Approx Cost (₹)": 35, "Max Servings": 2, "Prep Tip": "Pure lean protein for fat-loss phases without yolk calories."},
+    {"Food Item": "Chicken Breast (150g raw)", "Diet": "Non-Vegetarian", "Protein (g)": 33.0, "Calories": 180, "Approx Cost (₹)": 55, "Max Servings": 2, "Prep Tip": "Marinate with curd + spices; pan-grill or air-fry."},
 ]
 
 df = pd.DataFrame(foods)
@@ -63,65 +97,103 @@ if diet_type == "Vegetarian":
 elif diet_type == "Eggetarian":
     df = df[df["Diet"].isin(["Vegetarian", "Eggetarian"])].copy()
 
+# Let users exclude items they dislike or can't cook
+excluded_items = st.multiselect(
+    "Optional: Exclude any foods you don't eat or can't prep",
+    options=df["Food Item"].tolist(),
+    placeholder="e.g., Soya Chunks (50g dry), Tofu...",
+)
+if excluded_items:
+    df = df[~df["Food Item"].isin(excluded_items)].copy()
+
 df["₹ per 10g Protein"] = ((df["Approx Cost (₹)"] / df["Protein (g)"]) * 10).round(1)
 df = df.sort_values("₹ per 10g Protein").reset_index(drop=True)
 
-display_df = df.drop(columns=["Diet", "Max Daily Servings"])
-st.dataframe(display_df, use_container_width=True, hide_index=True)
+# ---------------------------------------------------------
+# 3. DAILY TARGET METRICS
+# ---------------------------------------------------------
+st.subheader("Step 2: Your Daily Numbers")
+m1, m2, m3 = st.columns(3)
+m1.metric("Daily Calories", f"{target_calories} kcal")
+m2.metric("Protein Target", f"{target_protein} g")
+m3.metric("Max Cost / 10g Protein", f"₹{round((daily_budget / target_protein) * 10, 1)}")
 
 # ---------------------------------------------------------
-# 3. BUDGET-FIT DAILY DIET BASKET GENERATOR
+# 4. CLEAN TABS: RECOMMENDED BASKET VS. FULL COMPARISON
 # ---------------------------------------------------------
-st.divider()
-st.subheader("3. Suggested Budget-Fit Daily Protein Basket")
+tab_basket, tab_compare = st.tabs(["🛒 Your Daily Protein Basket", "📊 Compare All Foods (₹ / 10g Protein)"])
 
-remaining_budget = daily_budget
-basket_rows = []
-total_p = 0.0
-total_c = 0
+with tab_basket:
+    remaining_budget = daily_budget
+    basket_rows = []
+    total_p = 0.0
+    total_c = 0
 
-for _, row in df.iterrows():
-    servings_used = 0
-    while (
-        servings_used < row["Max Daily Servings"]
-        and remaining_budget >= row["Approx Cost (₹)"]
-        and total_p < target_protein
-        and (total_c + row["Calories"]) <= target_calories
-    ):
-        servings_used += 1
-        remaining_budget -= row["Approx Cost (₹)"]
-        total_p += row["Protein (g)"]
-        total_c += row["Calories"]
-    if servings_used > 0:
-        basket_rows.append({
-            "Selected Food": row["Food Item (Raw/Dry Weight)"],
-            "Servings": servings_used,
-            "Protein (g)": round(row["Protein (g)"] * servings_used, 1),
-            "Calories": int(row["Calories"] * servings_used),
-            "Est. Cost (₹)": int(row["Approx Cost (₹)"] * servings_used),
-        })
+    for _, row in df.iterrows():
+        servings_used = 0
+        while (
+            servings_used < row["Max Servings"]
+            and remaining_budget >= row["Approx Cost (₹)"]
+            and total_p < target_protein
+            and (total_c + row["Calories"]) <= target_calories
+        ):
+            servings_used += 1
+            remaining_budget -= row["Approx Cost (₹)"]
+            total_p += row["Protein (g)"]
+            total_c += row["Calories"]
 
-if basket_rows:
-    basket_df = pd.DataFrame(basket_rows)
-    st.dataframe(basket_df, use_container_width=True, hide_index=True)
+        if servings_used > 0:
+            basket_rows.append({
+                "Food Item": row["Food Item"],
+                "Servings/Day": servings_used,
+                "Protein (g)": round(row["Protein (g)"] * servings_used, 1),
+                "Calories": int(row["Calories"] * servings_used),
+                "Est. Cost (₹)": int(row["Approx Cost (₹)"] * servings_used),
+                "Quick Prep Tip": row["Prep Tip"],
+            })
 
-    spent = daily_budget - remaining_budget
-    remaining_kcal = max(0, target_calories - total_c)
+    if basket_rows:
+        basket_df = pd.DataFrame(basket_rows)
+        spent = daily_budget - remaining_budget
+        remaining_kcal = max(0, target_calories - total_c)
 
-    st.success(
-        f"**Basket Summary:** ~{round(total_p, 1)} g protein | ~{total_c} kcal | **Est. Cost:** ₹{spent}  \n"
-        f"**Remaining Calorie Room (~{remaining_kcal} kcal):** Fill with everyday staples like roti, rice, sabzi, fruits, and cooking oil."
-    )
+        # Visual progress bars
+        p_ratio = min(1.0, total_p / target_protein)
+        b_ratio = min(1.0, spent / daily_budget)
 
-    csv_data = basket_df.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        label="⬇️ Download Basket as CSV",
-        data=csv_data,
-        file_name="dieter_protein_basket.csv",
-        mime="text/csv",
-    )
-else:
-    st.warning("Increase your daily budget slightly to generate a multi-item protein basket.")
+        p_col, b_col = st.columns(2)
+        with p_col:
+            st.write(f"**Protein Covered:** {round(total_p, 1)}g / {target_protein}g")
+            st.progress(p_ratio)
+        with b_col:
+            st.write(f"**Budget Used:** ₹{spent} / ₹{daily_budget}")
+            st.progress(b_ratio)
 
-st.divider()
-st.caption("⚠️ Informational & educational fitness estimation tool only. Nutritional figures are approximate reference values (ICMR-NIN aligned) and retail prices vary by city. Not medical or clinical dietary advice.")
+        st.dataframe(
+            basket_df[["Food Item", "Servings/Day", "Protein (g)", "Calories", "Est. Cost (₹)"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        with st.expander("🍳 Quick Prep & Kitchen Tips for Your Basket"):
+            for item in basket_rows:
+                st.markdown(f"- **{item['Food Item']} (x{item['Servings/Day']}):** {item['Quick Prep Tip']}")
+
+        st.info(
+            f"**Remaining Calorie Room (~{remaining_kcal} kcal):** Use these calories for your regular home/mess staples—rotis, rice, sabzi, dal tadka, fruits, and cooking oil."
+        )
+
+        # Easy WhatsApp / Notes copy box + CSV Download
+        summary_lines = [
+            f"Dieter Daily Plan ({goal} | {diet_type})",
+            f"Target: {target_protein}g Protein | {target_calories} kcal | Budget: ₹{spent}/₹{daily_budget}",
+            "---",
+        ]
+        for item in basket_rows:
+            summary_lines.append(
+                f"• {item['Food Item']} x{item['Servings/Day']} -> {item['Protein (g)']}g P | {item['Calories']} kcal | ₹{item['Est. Cost (₹)']}"
+            )
+        summary_lines.append(f"Remaining ~{remaining_kcal} kcal for roti, rice, sabzi & fruits.")
+
+        with st.expander("📋 Copy List for WhatsApp / Notes"):
+            st.code("\n".join(summary_lines), language="text")
